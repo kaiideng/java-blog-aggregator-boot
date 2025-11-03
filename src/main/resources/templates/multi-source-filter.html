@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html 
+	xmlns:th="http://www.thymeleaf.org"
+	xmlns:sec="http://www.thymeleaf.org/thymeleaf-extras-springsecurity4"
+	lang="en">
+<head>
+	<th:block th:include="layout/header :: header-meta('Multi-source Content Filter')"></th:block>
+</head>
+<body>
+
+<th:block th:include="layout/header :: navbar"></th:block>
+
+<div class="container">
+	<h1>Multi-source Content Filter</h1>
+	
+	<div class="row">
+		<div class="col-md-3">
+			<!-- Filter Panel -->
+			<div class="panel panel-default">
+				<div class="panel-heading">
+					<h3 class="panel-title">Filters</h3>
+				</div>
+				<div class="panel-body">
+					<!-- Platform Filter -->
+					<div class="form-group">
+						<label for="platformFilter">Platforms:</label>
+						<select multiple class="form-control" id="platformFilter">
+							<option value="juejin">掘金</option>
+							<option value="infoq">InfoQ</option>
+							<option value="stackoverflow">Stack Overflow</option>
+						</select>
+					</div>
+					
+					<!-- Semantic Tag Filter -->
+					<div class="form-group">
+						<label for="tagFilter">Semantic Tags:</label>
+						<select multiple class="form-control" id="tagFilter">
+							<!-- Tags will be populated by JavaScript -->
+						</select>
+					</div>
+					
+					<!-- Popularity Filter -->
+					<div class="form-group">
+						<label for="popularityFilter">Popularity:</label>
+						<select class="form-control" id="popularityFilter">
+							<option value="latest">Latest</option>
+							<option value="topWeek">Top This Week</option>
+							<option value="topMonth">Top This Month</option>
+						</select>
+					</div>
+					
+					<!-- Apply Filters Button -->
+					<button id="applyFilters" class="btn btn-primary btn-block">Apply Filters</button>
+				</div>
+			</div>
+		</div>
+		
+		<div class="col-md-9">
+			<!-- Content List -->
+			<table class="table table-bordered table-hover table-striped tableItems">
+				<tbody>
+					<tr>
+						<td>
+							<div class="form-inline">
+								<div class="form-group">
+									<span class="label label-default" id="resultCount">0 results</span>
+								</div>
+							</div>
+						</td>
+					</tr>
+					
+					<!-- Content items will be populated by JavaScript -->
+					<tr class="loadNextRow">
+						<td class="loadNextColumn">
+							<div style="text-align: center">
+								<strong>
+									<a id="loadNext" href="#" class="loadButton">load next 10 items</a>
+								</strong>
+							</div>
+						</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+	</div>
+</div>
+
+<th:block th:include="layout/footer :: footer"></th:block>
+
+<script type="text/javascript">
+	// JavaScript for handling filters and content loading
+	$(document).ready(function() {
+		// Initialize variables
+		var currentPage = 0;
+		var selectedPlatforms = [];
+		var selectedTags = [];
+		var popularity = 'latest';
+		
+		// Load semantic tags
+		$.getJSON('/api/semantic-tags', function(data) {
+			var tagSelect = $('#tagFilter');
+			$.each(data, function(index, tag) {
+				tagSelect.append($('<option>').val(tag.id).text(tag.tagName));
+			});
+		});
+		
+		// Handle platform filter change
+		$('#platformFilter').change(function() {
+			selectedPlatforms = $(this).val() || [];
+		});
+		
+		// Handle tag filter change
+		$('#tagFilter').change(function() {
+			selectedTags = $(this).val() || [];
+		});
+		
+		// Handle popularity filter change
+		$('#popularityFilter').change(function() {
+			popularity = $(this).val();
+		});
+		
+		// Handle apply filters button click
+		$('#applyFilters').click(function() {
+			currentPage = 0;
+			loadContent(true);
+		});
+		
+		// Handle load next button click
+		$('#loadNext').click(function(e) {
+			e.preventDefault();
+			loadContent(false);
+		});
+		
+		// Load content function
+		function loadContent(clear) {
+			if(clear) {
+				currentPage = 0;
+				$('.tableItems tbody tr:not(:first-child):not(.loadNextRow)').remove();
+			}
+			
+			currentPage++;
+			
+			// Build query parameters
+			var params = {
+				page: currentPage,
+				popularity: popularity
+			};
+			
+			if(selectedPlatforms.length > 0) {
+				params.platforms = selectedPlatforms.join(',');
+			}
+			
+			if(selectedTags.length > 0) {
+				params.tags = selectedTags.join(',');
+			}
+			
+			// Load content from API
+			$.getJSON('/api/multi-source-content', params, function(data) {
+				// Update result count
+				$('#resultCount').text(data.totalElements + ' results');
+				
+				// Add content items
+				$.each(data.content, function(index, item) {
+					var row = $('<tr>').addClass('item-row');
+					var cell = $('<td>');
+					
+					// Item content
+					var itemContent = '<div style="float:left">';
+					itemContent += '<a href="' + item.link + '" target="_blank" class="itemLink">';
+					itemContent += '<strong class="itemTitle">' + item.title + ' <span class="glyphicon glyphicon-share-alt"></span></strong>';
+					itemContent += '</a>';
+					itemContent += '<br />';
+					itemContent += '<span class="itemDesc">' + item.description + '</span>';
+					itemContent += '<div style="padding-top:10px"></div>';
+					itemContent += '<span class="label" style="color: grey;">' + item.savedDateString + '</span>';
+					itemContent += '<span class="label label-info">' + item.platform + '</span>';
+					
+					// Add semantic tags
+					if(item.semanticTags && item.semanticTags.length > 0) {
+						$.each(item.semanticTags, function(tagIndex, tag) {
+							itemContent += '<span class="label label-default">' + tag.tagName + '</span>';
+						});
+					}
+					
+					itemContent += '</div>';
+					itemContent += '<div style="position:relative">';
+					itemContent += '<div class="socialButtons" style="position:absolute;z-index:10;right:0"></div>';
+					itemContent += '</div>';
+					
+					cell.html(itemContent);
+					row.append(cell);
+					
+					// Add to table
+					$('.tableItems tbody tr.loadNextRow').before(row);
+				});
+				
+				// Hide load next button if no more pages
+				if(!data.hasNext) {
+					$('#loadNext').hide();
+				} else {
+					$('#loadNext').show();
+				}
+			});
+		}
+		
+		// Load initial content
+		loadContent(true);
+	});
+</script>
+
+</body>
+</html>
