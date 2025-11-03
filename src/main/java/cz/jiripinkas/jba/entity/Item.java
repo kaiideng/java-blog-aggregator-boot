@@ -1,6 +1,7 @@
 package cz.jiripinkas.jba.entity;
 
 import java.util.Date;
+import java.util.List;
 
 import javax.persistence.Column;
 import javax.persistence.Entity;
@@ -8,7 +9,9 @@ import javax.persistence.FetchType;
 import javax.persistence.GeneratedValue;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
+import javax.persistence.JoinTable;
 import javax.persistence.Lob;
+import javax.persistence.ManyToMany;
 import javax.persistence.ManyToOne;
 import javax.persistence.Transient;
 
@@ -69,9 +72,17 @@ public class Item {
 	private Date savedDate;
 
 	@Transient
-	private String error;
+    private String error;
+    
+    @ManyToMany
+    @JoinTable(
+        name = "item_semantic_tag",
+        joinColumns = @JoinColumn(name = "item_id"),
+        inverseJoinColumns = @JoinColumn(name = "tag_id")
+    )
+    private List<ContentSemanticTag> semanticTags;
 
-	public Item() {
+    public Item() {
 		setEnabled(true);
 		setClickCount(0);
 		setLikeCount(0);
@@ -110,8 +121,16 @@ public class Item {
 	}
 
 	public void setError(String error) {
-		this.error = error;
-	}
+        this.error = error;
+    }
+
+    public List<ContentSemanticTag> getSemanticTags() {
+        return semanticTags;
+    }
+
+    public void setSemanticTags(List<ContentSemanticTag> semanticTags) {
+        this.semanticTags = semanticTags;
+    }
 
 	public Integer getLikeCount() {
 		return likeCount;
